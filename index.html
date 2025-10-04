@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Detector de Mentiras por Ojos</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.9.0"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: #111;
+      color: white;
+      margin: 0;
+      padding: 20px;
+    }
+    video {
+      border: 3px solid #00bcd4;
+      border-radius: 8px;
+      margin: 10px;
+    }
+    #estado {
+      font-size: 1.3em;
+      margin: 15px 0;
+    }
+    #resultado {
+      font-size: 1.5em;
+      margin-top: 10px;
+    }
+    .verdad { color: #4caf50; font-weight: bold; }
+    .mentira { color: #f44336; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>🕵️ Detector de Mentiras (Simulado)</h1>
+  <video id="webcam" autoplay playsinline width="400" height="300"></video>
+
+  <div id="estado">Detectando...</div>
+  <div id="contador">Parpadeos: 0</div>
+  <div id="resultado"></div>
+
+  <script>
+    const URL = "https://teachablemachine.withgoogle.com/models/MzJXY2da2/";
+    let model, webcam;
+
+    // Contadores
+    let parpadeos = 0;
+    let estadoAnterior = "abierto";
+    let tiempoInicio = Date.now();
+
+    async function init() {
+      const modelURL = URL + "model.json";
+      const metadataURL = URL + "metadata.json";
+      model = await tmImage.load(modelURL, metadataURL);
+
+      const webcamElement = document.getElementById("webcam");
+      webcam = new tmImage.Webcam(400, 300, true);
+      await webcam.setup();
+      await webcam.play();
+      webcamElement.srcObject = webcam.webcam.stream;
+
+      window.requestAnimationFrame(loop);
+    }
+
+    async function loop() {
+      webcam.update();
+      await predict();
+      window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+      const prediction = await model.predict(webcam.canvas);
+
+      // ⚠️ Ajusta según el orden real de tus clases en Teachable Machine
+      const abiertos = prediction[0].probability; // puede ser "Ojos abiertos"
+      const cerrados = prediction[1].probability; // puede ser "Ojos cerrados"
+
+      let estadoActual = abiertos > cerrados ? "abierto" : "cerrado";
+
+      // Mostrar en pantalla lo que detecta
+      document.getElementById("estado").innerText =
+        "Estado detectado: " + (estadoActual === "abierto" ? "👀 Abiertos" : "😴 Cerrados");
+
+      // Detectar parpadeo → transición cerrado -> abierto
+      if (estadoAnterior === "cerrado" && estadoActual === "abierto") {
+        parpadeos++;
+        document.getElementById("contador").innerText = "Parpadeos: " + parpadeos;
+      }
+      estadoAnterior = estadoActual;
+
+      // Cada 10 segundos evaluar
+      const ahora = Date.now();
+      if (ahora - tiempoInicio > 10000) {
+        if (parpadeos > 5) {
+          document.getElementById("resultado").innerHTML =
+            "🤔 Posible <span class='mentira'>MENTIRA</span>";
+        } else {
+          document.getElementById("resultado").innerHTML =
+            "✅ Parece <span class='verdad'>VERDAD</span>";
+        }
+        // Reiniciar
+        parpadeos = 0;
+        document.getElementById("contador").innerText = "Parpadeos: 0";
+        tiempoInicio = ahora;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
